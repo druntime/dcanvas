@@ -1,0 +1,24 @@
+[package]
+name = "dcanvas"
+version = "0.1.0"
+edition = "2021"
+
+[features]
+default = ["html", "flo"]
+html = ["web-sys"]
+flo = ["flo_canvas"]
+
+[dependencies]
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-utils = { path = "../js-utils" }
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = [
+    "HtmlCanvasElement",
+    "CanvasRenderingContext2d",
+    "FontFace",
+    "FontFaceSet",
+], optional = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+flo_canvas = { version = "0.3", optional = true }

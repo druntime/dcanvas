@@ -1,0 +1,36 @@
+#[cfg(all(feature = "html", target_arch="wasm32"))]
+pub mod html;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextAlignment {
+    Left,
+    Center,
+    Right,
+}
+
+pub trait Canvas {
+    fn font(&mut self, font_family: &str, font_size: f32);
+    fn clear(&mut self);
+    fn begin_path(&mut self);
+    fn line_dash(&mut self, segments: &[f32]);
+    fn line_dash_offset(&mut self, offset: f32);
+    fn move_to(&mut self, x: f32, y: f32);
+    fn line_to(&mut self, x: f32, y: f32);
+    fn stroke(&mut self);
+    fn fill(&mut self);
+    fn fill_color(&mut self, r: f32, g: f32, b: f32, a: f32);
+    fn stroke_color(&mut self, r: f32, g: f32, b: f32, a: f32);
+    fn line_width(&mut self, width: f32);
+    fn text_align(&mut self, align: TextAlignment);
+    fn fill_text(&mut self, text: &str, x: f32, y: f32);
+    fn rectangle(&mut self, x: f32, y: f32, width: f32, height: f32);
+    fn set_transform(&mut self, a: f32, b: f32, c: f32, d: f32, e: f32, f: f32);
+    fn reset_transform(&mut self);
+} 
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn it_works() {
+    }
+}

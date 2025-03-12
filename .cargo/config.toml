@@ -1,0 +1,3 @@
+[build]
+# uncomment (temporarily) when developing for wasm targets (to make rust-analyzer work)
+target = "wasm32-unknown-unknown"
