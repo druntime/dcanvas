@@ -10,7 +10,7 @@ use vello::{
     Glyph, Scene,
 };
 
-use crate::TextAlignment;
+use crate::{Radii, TextAlignment};
 
 static FONTS: LazyLock<RwLock<HashMap<String, Font>>> =
     LazyLock::new(|| RwLock::new(HashMap::new()));
@@ -236,27 +236,17 @@ impl crate::Canvas for CanvasWithScene<'_> {
             .extend(rectangle.path_elements(0.1));
     }
 
-    fn rounded_rectangle(
-        &mut self,
-        x: f32,
-        y: f32,
-        width: f32,
-        height: f32,
-        top_left_radius: f32,
-        top_right_radius: f32,
-        bottom_right_radius: f32,
-        bottom_left_radius: f32,
-    ) {
+    fn rounded_rectangle(&mut self, x: f32, y: f32, width: f32, height: f32, radii: Radii) {
         let rounded_rectangle = RoundedRect::new(
             x as f64,
             y as f64,
             (x + width) as f64,
             (y + height) as f64,
             (
-                top_left_radius as f64,
-                top_right_radius as f64,
-                bottom_right_radius as f64,
-                bottom_left_radius as f64,
+                radii.top_left_radius as f64,
+                radii.top_right_radius as f64,
+                radii.bottom_right_radius as f64,
+                radii.bottom_left_radius as f64,
             ),
         );
         self.canvas

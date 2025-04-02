@@ -2,7 +2,7 @@ use js_utils::document;
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{js_sys::Array, wasm_bindgen::JsValue, CanvasRenderingContext2d, FontFace};
 
-use crate::{Canvas, TextAlignment};
+use crate::{Canvas, Radii, TextAlignment};
 
 impl Canvas for CanvasRenderingContext2d {
     fn width(&self) -> f32 {
@@ -95,37 +95,30 @@ impl Canvas for CanvasRenderingContext2d {
     }
 
     fn text_width(&mut self, text: &str) -> f32 {
-        CanvasRenderingContext2d::measure_text(&self, text).unwrap().width() as f32
+        CanvasRenderingContext2d::measure_text(self, text)
+            .unwrap()
+            .width() as f32
     }
 
     fn rectangle(&mut self, x: f32, y: f32, width: f32, height: f32) {
         CanvasRenderingContext2d::rect(self, x as f64, y as f64, width as f64, height as f64);
     }
 
-    fn rounded_rectangle(
-        &mut self,
-        x: f32,
-        y: f32,
-        width: f32,
-        height: f32,
-        top_left_radius: f32,
-        top_right_radius: f32,
-        bottom_right_radius: f32,
-        bottom_left_radius: f32,
-    ) {
-        let radii = Array::new();
-        radii.push(&JsValue::from_f64(top_left_radius as f64));
-        radii.push(&JsValue::from_f64(top_right_radius as f64));
-        radii.push(&JsValue::from_f64(bottom_right_radius as f64));
-        radii.push(&JsValue::from_f64(bottom_left_radius as f64));
+    fn rounded_rectangle(&mut self, x: f32, y: f32, width: f32, height: f32, radii: Radii) {
+        let radii_array = Array::new();
+        radii_array.push(&JsValue::from_f64(radii.top_left_radius as f64));
+        radii_array.push(&JsValue::from_f64(radii.top_right_radius as f64));
+        radii_array.push(&JsValue::from_f64(radii.bottom_right_radius as f64));
+        radii_array.push(&JsValue::from_f64(radii.bottom_left_radius as f64));
         CanvasRenderingContext2d::round_rect_with_f64_sequence(
             self,
             x as f64,
             y as f64,
             width as f64,
             height as f64,
-            &radii
-        ).unwrap();
+            &radii_array,
+        )
+        .unwrap();
     }
 
     fn set_transform(&mut self, a: f32, b: f32, c: f32, d: f32, e: f32, f: f32) {
