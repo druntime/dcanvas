@@ -1,5 +1,8 @@
-#[cfg(all(feature = "html", target_arch="wasm32"))]
+#[cfg(all(feature = "html", target_arch = "wasm32"))]
 pub mod html;
+
+#[cfg(feature = "vello")]
+pub mod vello;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TextAlignment {
@@ -9,6 +12,8 @@ pub enum TextAlignment {
 }
 
 pub trait Canvas {
+    fn width(&self) -> f32;
+    fn height(&self) -> f32;
     fn font(&mut self, font_family: &str, font_size: f32);
     fn clear(&mut self);
     fn begin_path(&mut self);
@@ -23,14 +28,21 @@ pub trait Canvas {
     fn line_width(&mut self, width: f32);
     fn text_align(&mut self, align: TextAlignment);
     fn fill_text(&mut self, text: &str, x: f32, y: f32);
+    // todo: replace with full measureText feature
+    fn text_width(&mut self, text: &str) -> f32;
     fn rectangle(&mut self, x: f32, y: f32, width: f32, height: f32);
+    fn rounded_rectangle(
+        &mut self,
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        top_left_radius: f32,
+        top_right_radius: f32,
+        bottom_right_radius: f32,
+        bottom_left_radius: f32,
+    );
     fn set_transform(&mut self, a: f32, b: f32, c: f32, d: f32, e: f32, f: f32);
     fn reset_transform(&mut self);
-} 
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn it_works() {
-    }
+    fn translate(&mut self, x: f32, y: f32);
 }

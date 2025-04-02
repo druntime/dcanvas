@@ -4,21 +4,22 @@ version = "0.1.0"
 edition = "2021"
 
 [features]
-default = ["html", "flo"]
+default = ["html", "vello"]
 html = ["web-sys"]
-flo = ["flo_canvas"]
+vello = ["dep:vello", "bytemuck", "skrifa"]
 
 [dependencies]
+vello = { package = "vello", version = "0.4", optional = true }
+bytemuck = { version = "1", optional = true }
+skrifa = { version = "0.30", optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-js-utils = { path = "../js-utils" }
+js-utils = "0.1"
 wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = [
     "HtmlCanvasElement",
     "CanvasRenderingContext2d",
     "FontFace",
     "FontFaceSet",
+    "TextMetrics",
 ], optional = true }
-
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-flo_canvas = { version = "0.3", optional = true }

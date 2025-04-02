@@ -5,6 +5,14 @@ use web_sys::{js_sys::Array, wasm_bindgen::JsValue, CanvasRenderingContext2d, Fo
 use crate::{Canvas, TextAlignment};
 
 impl Canvas for CanvasRenderingContext2d {
+    fn width(&self) -> f32 {
+        self.canvas().unwrap().width() as f32
+    }
+
+    fn height(&self) -> f32 {
+        self.canvas().unwrap().height() as f32
+    }
+
     fn clear(&mut self) {
         let canvas = self.canvas().unwrap();
         self.save();
@@ -86,8 +94,38 @@ impl Canvas for CanvasRenderingContext2d {
         CanvasRenderingContext2d::fill_text(self, text, x as f64, y as f64).unwrap();
     }
 
+    fn text_width(&mut self, text: &str) -> f32 {
+        CanvasRenderingContext2d::measure_text(&self, text).unwrap().width() as f32
+    }
+
     fn rectangle(&mut self, x: f32, y: f32, width: f32, height: f32) {
         CanvasRenderingContext2d::rect(self, x as f64, y as f64, width as f64, height as f64);
+    }
+
+    fn rounded_rectangle(
+        &mut self,
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        top_left_radius: f32,
+        top_right_radius: f32,
+        bottom_right_radius: f32,
+        bottom_left_radius: f32,
+    ) {
+        let radii = Array::new();
+        radii.push(&JsValue::from_f64(top_left_radius as f64));
+        radii.push(&JsValue::from_f64(top_right_radius as f64));
+        radii.push(&JsValue::from_f64(bottom_right_radius as f64));
+        radii.push(&JsValue::from_f64(bottom_left_radius as f64));
+        CanvasRenderingContext2d::round_rect_with_f64_sequence(
+            self,
+            x as f64,
+            y as f64,
+            width as f64,
+            height as f64,
+            &radii
+        ).unwrap();
     }
 
     fn set_transform(&mut self, a: f32, b: f32, c: f32, d: f32, e: f32, f: f32) {
@@ -99,6 +137,10 @@ impl Canvas for CanvasRenderingContext2d {
 
     fn reset_transform(&mut self) {
         CanvasRenderingContext2d::reset_transform(self).unwrap();
+    }
+
+    fn translate(&mut self, x: f32, y: f32) {
+        CanvasRenderingContext2d::translate(self, x as f64, y as f64).unwrap();
     }
 }
 
