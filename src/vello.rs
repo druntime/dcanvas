@@ -1,3 +1,12 @@
+#![warn(missing_docs)]
+#![cfg_attr(docsrs, feature(doc_cfg))]
+
+//! Vello backend implementation for the `dcanvas::Canvas` trait.
+//!
+//! This module provides a native rendering backend powered by `vello` and `skrifa`.
+//! It exposes a `Canvas` wrapper that can be paired with a `vello::Scene` via
+//! `CanvasWithScene` and used through the shared `dcanvas::Canvas` trait.
+
 use std::{
     collections::HashMap,
     sync::{Arc, LazyLock, RwLock},
@@ -6,29 +15,52 @@ use std::{
 use skrifa::{raw::FileRef, FontRef, MetadataProvider};
 use vello::{
     kurbo::{Affine, Cap, PathEl, Point, Rect, RoundedRect, Shape, Stroke, Vec2},
-    peniko::{color::palette, Blob, Color, Fill, Font},
+    peniko::{color::palette, Blob, Color, Fill, FontData},
     Glyph, Scene,
 };
 
 use crate::{Radii, TextAlignment};
 
-static FONTS: LazyLock<RwLock<HashMap<String, Font>>> =
+static FONTS: LazyLock<RwLock<HashMap<String, FontData>>> =
     LazyLock::new(|| RwLock::new(HashMap::new()));
 
+/// Native Vello backend canvas state.
+///
+/// This struct stores the current rendering state and path data for a vello-based
+/// implementation of `dcanvas::Canvas`.
 pub struct Canvas {
+    /// The width of the canvas surface.
     width: f32,
+
+    /// The height of the canvas surface.
     height: f32,
+
+    /// The stroke style used when stroking paths.
     pub stroke: Stroke,
+
+    /// The color used for fills.
     pub stroke_color: Color,
+
+    /// The color used for strokes.
     pub fill_color: Color,
+
+    /// The current transform applied to rendered geometry.
     pub transform: Affine,
+
+    /// The current font family used for text rendering.
     pub font_family: String,
+
+    /// The current font size used for text rendering.
     pub font_size: f32,
+
+    /// The current horizontal text alignment.
     pub text_align: TextAlignment,
+
     path_elements: Vec<PathEl>,
 }
 
 impl Canvas {
+    /// Creates a new Vello backend canvas with the given dimensions.
     pub fn new(width: f32, height: f32) -> Canvas {
         Canvas {
             width,
@@ -44,11 +76,13 @@ impl Canvas {
         }
     }
 
+    /// Sets the current canvas dimensions.
     pub fn set_size(&mut self, width: f32, height: f32) {
         self.width = width;
         self.height = height;
     }
 
+    /// Associates the canvas with a `vello::Scene` for rendering.
     pub fn with_scene<'a>(&'a mut self, scene: &'a mut Scene) -> CanvasWithScene<'a> {
         CanvasWithScene {
             canvas: self,
@@ -57,16 +91,22 @@ impl Canvas {
     }
 }
 
+/// A temporary view combining canvas state with a Vello scene.
+///
+/// `CanvasWithScene` implements the shared `dcanvas::Canvas` trait and forwards
+/// drawing commands into the provided `vello::Scene`.
 pub struct CanvasWithScene<'a> {
     canvas: &'a mut Canvas,
     scene: &'a mut Scene,
 }
 
 impl CanvasWithScene<'_> {
+    /// Returns a mutable reference to the underlying `Canvas` state.
     pub fn canvas(&mut self) -> &mut Canvas {
         self.canvas
     }
 
+    /// Returns a mutable reference to the associated `vello::Scene`.
     pub fn scene(&mut self) -> &mut Scene {
         self.scene
     }
@@ -271,13 +311,17 @@ impl crate::Canvas for CanvasWithScene<'_> {
     }
 }
 
+/// Loads font data for use with the Vello backend text renderer.
+///
+/// The font is stored in a shared internal registry and referenced by the
+/// `font_family` name supplied to `Canvas::font`.
 pub fn load_font(font_family: &str, data: &[u8]) {
     let font_data = Arc::new(data.to_vec());
-    let font = Font::new(Blob::new(font_data), 0);
+    let font = FontData::new(Blob::new(font_data), 0);
     FONTS.write().unwrap().insert(font_family.to_string(), font);
 }
 
-fn to_font_ref(font: &Font) -> Option<FontRef<'_>> {
+fn to_font_ref(font: &FontData) -> Option<FontRef<'_>> {
     let file_ref = FileRef::new(font.data.as_ref()).ok()?;
     match file_ref {
         FileRef::Font(font) => Some(font),
