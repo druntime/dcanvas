@@ -1,2 +1,6 @@
-/target
 .DS_Store
+/target
+/examples/*/target
+/examples/*/pkg
+/examples/*/www/script.js
+/examples/*/www/script_bg.wasm

@@ -1,0 +1,17 @@
+[package]
+name = "dcanvas-example-simple"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = [
+    "HtmlCanvasElement",
+    "CanvasRenderingContext2d",
+] }
+js-utils = "0.1"
+dcanvas = { path = "../../" }

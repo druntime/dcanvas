@@ -10,7 +10,7 @@ This makes it easier to support both web-based rendering via [`web_sys::CanvasRe
 
 ## Usage
 
-Add `dcanvas` as a dependency and enable the desired backend feature.
+Add `dcanvas` as a dependency:
 
 ```toml
 [dependencies]
