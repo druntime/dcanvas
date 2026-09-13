@@ -5,6 +5,8 @@ use crate::{Brush, CompositeOperation, Error, LineCap, LineJoin, Radii};
 /// A gradient fill style used for coloring shapes and text.
 pub trait Gradient {
     /// Adds a color stop to the gradient at the specified offset.
+    ///  
+    /// See [CanvasGradient.addColorStop](https://developer.mozilla.org/en-US/docs/Web/API/CanvasGradient/addColorStop).
     fn add_color_stop(
         &mut self,
         offset: f32,
@@ -18,6 +20,8 @@ pub trait Gradient {
 /// A repeating image pattern used for filling shapes.
 pub trait Pattern {
     /// Sets the transformation matrix for the pattern.
+    ///
+    /// See [CanvasPattern.setTransform](https://developer.mozilla.org/en-US/docs/Web/API/CanvasPattern/setTransform).
     fn set_transform(&mut self, a: f32, b: f32, c: f32, d: f32, e: f32, f: f32);
 }
 
