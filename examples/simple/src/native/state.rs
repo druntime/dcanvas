@@ -154,6 +154,8 @@ impl State {
             surface: Box::new(surface),
             window,
         };
+
+        self.render();
     }
 
     pub fn suspend(&mut self) {
