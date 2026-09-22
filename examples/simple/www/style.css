@@ -1,7 +1,8 @@
 #wrapper {
-    width: 700px;
-    height: 500px;
+    width: 600px;
+    height: 380px;
     resize: both;
+    aspect-ratio: 30 / 19;
     overflow: hidden;
 }
 

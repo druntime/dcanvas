@@ -148,19 +148,4 @@ pub struct Metrics {
     /// the text baseline attribute to the bottom of the bounding 
     /// rectangle used to render the text, in pixels.
     pub actual_bounding_box_descent: f32,
-
-    /// Distance from the horizontal line indicated by 
-    /// the text baseline property to the hanging baseline 
-    /// of the line box, in pixels.
-    pub hanging_baseline: f32,
-
-    /// Distance from the horizontal line indicated by 
-    /// the text baseline property to the alphabetic baseline 
-    /// of the line box, in pixels.
-    pub alphabetic_baseline: f32,
-
-    /// Distance from the horizontal line indicated by 
-    /// the text baseline property to the ideographic baseline 
-    /// of the line box, in pixels.
-    pub ideographic_baseline: f32,
 }

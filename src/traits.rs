@@ -40,9 +40,6 @@ pub trait Canvas {
     /// The associated pattern type of the canvas backend.
     type Pattern: Pattern;
 
-    /// The associated image type of the canvas backend.
-    type Image;
-
     /// Sets the current fill style for drawing operations.
     /// 
     /// See [CanvasRenderingContext2D.fillStyle](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/fillStyle).
@@ -194,10 +191,10 @@ pub trait Canvas {
     /// See [CanvasRenderingContext2D.clearRect](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/clearRect).
     fn clear(&mut self);
 
-    /// Creates a pattern from an image with the specified repetition mode.
+    /// Closes the current path.
     ///
-    /// See [CanvasRenderingContext2D.createPattern](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/createPattern).
-    fn create_pattern(&mut self, image: Self::Image, repetition: &str) -> Result<Self::Pattern, Error>;
+    /// See [CanvasRenderingContext2D.clearRect](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/closePath).
+    fn close_path(&mut self);
 
     /// Creates a linear gradient between two points.
     ///
@@ -207,12 +204,7 @@ pub trait Canvas {
     /// Creates a radial gradient between two circles.
     ///
     /// See [CanvasRenderingContext2D.createRadialGradient](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/createRadialGradient).
-    fn create_radial_gradient(&mut self, x0: f32, y0: f32, r0: f32, x1: f32, y1: f32, r1: f32) -> Self::Gradient;
-
-    /// Draws an image at the specified position and size.
-    ///
-    /// See [CanvasRenderingContext2D.drawImage](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/drawImage).
-    fn draw_image(&mut self, image: Self::Image, x: f32, y: f32, width: f32, height: f32);
+    fn create_radial_gradient(&mut self, x0: f32, y0: f32, r0: f32, x1: f32, y1: f32, r1: f32) -> Result<Self::Gradient, Error>;
 
     /// Adds an elliptical arc to the current path.
     ///

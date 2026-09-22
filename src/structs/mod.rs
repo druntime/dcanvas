@@ -6,6 +6,7 @@ use crate::{Error, Unsupported};
 pub mod text;
 
 /// Represents a brush for filling/stroking shapes on a canvas.
+#[derive(Debug, Clone, Copy)]
 pub enum Brush<Gradient, Pattern> {
     /// Represents a solid color brush.
     Color {
@@ -354,4 +355,28 @@ pub enum LineJoin {
     /// with the effect of filling an additional lozenge-shaped area. Default value.
     #[default]
     Miter,
+}
+
+impl Display for LineJoin {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let join_str = match self {
+            LineJoin::Round => "round",
+            LineJoin::Bevel => "bevel",
+            LineJoin::Miter => "miter",
+        };
+        write!(f, "{join_str}")
+    }
+}
+
+impl FromStr for LineJoin {
+    type Err = Error;
+    
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "round" => Ok(LineJoin::Round),
+            "bevel" => Ok(LineJoin::Bevel),
+            "miter" => Ok(LineJoin::Miter),
+            _ => Err(Error::Unsupported(Unsupported::LineJoin(s.to_string()))),
+        }
+    }
 }
