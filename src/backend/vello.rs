@@ -135,6 +135,15 @@ impl Canvas {
             scene,
         }
     }
+
+    fn current_point(&self) -> Option<Point> {
+        match self.path_elements.last()? {
+            PathEl::MoveTo(p) | PathEl::LineTo(p) => Some(*p),
+            PathEl::QuadTo(_, p) => Some(*p),
+            PathEl::CurveTo(_, _, p) => Some(*p),
+            PathEl::ClosePath => None,
+        }
+    }
 }
 
 /// A temporary view combining canvas state with a [Vello] scene.
@@ -318,31 +327,143 @@ impl crate::Canvas for CanvasWithScene<'_> {
         end_angle: f32,
         counter_clockwise: bool,
     ) {
-        append_arc_path(
-            &mut self.canvas.path_elements,
-            x as f64,
-            y as f64,
-            radius as f64,
-            start_angle,
-            end_angle,
-            counter_clockwise,
-        );
-    }
+        let (cx, cy, radius) = (x as f64, y as f64, radius as f64);
+        let (start_angle, end_angle) = (start_angle as f64, end_angle as f64);
+        const TAU: f64 = std::f64::consts::TAU;
 
-    fn arc_to(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, radius: f32) {
-        if radius <= 0.0 {
-            self.canvas
-                .path_elements
-                .push(PathEl::LineTo(Point::new(x2 as f64, y2 as f64)));
+        // Canvas semantics: compute the sweep in the requested direction.
+        // A raw difference whose magnitude is >= TAU means "go all the way around".
+        let raw_diff = if counter_clockwise {
+            start_angle - end_angle
+        } else {
+            end_angle - start_angle
+        };
+        let sweep = if raw_diff.abs() >= TAU {
+            TAU
+        } else {
+            raw_diff.rem_euclid(TAU)
+        };
+
+        let start_point = Point {
+            x: cx + radius * start_angle.cos(),
+            y: cy + radius * start_angle.sin(),
+        };
+
+        // Canvas connects the current point to the arc's start with a line;
+        // if the path is empty, it starts a new subpath instead.
+        self.canvas.path_elements.push(if self.canvas.path_elements.is_empty() {
+            PathEl::MoveTo(start_point)
+        } else {
+            PathEl::LineTo(start_point)
+        });
+
+        if sweep == 0.0 {
             return;
         }
 
-        self.canvas
-            .path_elements
-            .push(PathEl::LineTo(Point::new(x1 as f64, y1 as f64)));
-        self.canvas
-            .path_elements
-            .push(PathEl::LineTo(Point::new(x2 as f64, y2 as f64)));
+        let direction = if counter_clockwise { -1.0 } else { 1.0 };
+
+        // Split into segments no larger than pi/2 so the Bézier fit stays accurate.
+        let max_segment = std::f64::consts::FRAC_PI_2;
+        let num_segments = (sweep / max_segment).ceil().max(1.0) as usize;
+        let segment_angle = (sweep / num_segments as f64) * direction;
+
+        let mut theta = start_angle;
+        for _ in 0..num_segments {
+            let next_theta = theta + segment_angle;
+            let (c1, c2, end) = arc_segment_to_cubic(cx, cy, radius, theta, next_theta);
+            self.canvas.path_elements.push(PathEl::CurveTo(c1, c2, end));
+            theta = next_theta;
+        }
+    }
+
+    fn arc_to(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, radius: f32) {
+        const EPS: f64 = 1e-9;
+        const TAU: f64 = std::f64::consts::TAU;
+        const FRAC_PI_2: f64 = std::f64::consts::FRAC_PI_2;
+
+        let p1 = Point { x: x1 as f64, y: y1 as f64 };
+        let p2 = Point { x: x2 as f64, y: y2 as f64 };
+        let radius = radius as f64;
+
+        // Per spec: with no current subpath, arcTo behaves like moveTo(x1, y1).
+        let p0 = match self.canvas.current_point() {
+            Some(p) => p,
+            None => {
+                self.canvas.path_elements.push(PathEl::MoveTo(p1));
+                return;
+            }
+        };
+
+        // Vectors from the corner p1 back to p0, and forward to p2.
+        let v1 = (p0.x - p1.x, p0.y - p1.y);
+        let v2 = (p2.x - p1.x, p2.y - p1.y);
+        let len1 = v1.0.hypot(v1.1);
+        let len2 = v2.0.hypot(v2.1);
+
+        // Degenerate cases per spec: p0==p1, p1==p2, radius==0, or the three
+        // points are collinear -> just draw a straight line to p1.
+        let degenerate = len1 < EPS || len2 < EPS || radius <= 0.0 || {
+            let u1 = (v1.0 / len1, v1.1 / len1);
+            let u2 = (v2.0 / len2, v2.1 / len2);
+            let dot = (u1.0 * u2.0 + u1.1 * u2.1).clamp(-1.0, 1.0);
+            dot.abs() >= 1.0 - EPS
+        };
+        if degenerate {
+            self.canvas.path_elements.push(PathEl::LineTo(p1));
+            return;
+        }
+
+        let u1 = (v1.0 / len1, v1.1 / len1);
+        let u2 = (v2.0 / len2, v2.1 / len2);
+
+        // Half the interior angle p0-p1-p2.
+        let dot = (u1.0 * u2.0 + u1.1 * u2.1).clamp(-1.0, 1.0);
+        let half_theta = dot.acos() / 2.0;
+
+        // Distance from the corner to each tangent point, and to the circle's center.
+        let dist_to_tangent = radius / half_theta.tan();
+        let dist_to_center = radius / half_theta.sin();
+
+        let t1 = Point { x: p1.x + u1.0 * dist_to_tangent, y: p1.y + u1.1 * dist_to_tangent };
+        let t2 = Point { x: p1.x + u2.0 * dist_to_tangent, y: p1.y + u2.1 * dist_to_tangent };
+
+        // Center lies along the angle bisector.
+        let bisector = (u1.0 + u2.0, u1.1 + u2.1);
+        let bisector_len = bisector.0.hypot(bisector.1);
+        let bisector = (bisector.0 / bisector_len, bisector.1 / bisector_len);
+        let center = Point {
+            x: p1.x + bisector.0 * dist_to_center,
+            y: p1.y + bisector.1 * dist_to_center,
+        };
+
+        // Straight segment from the current point to the first tangent point.
+        self.canvas.path_elements.push(PathEl::LineTo(t1));
+
+        // The arc always takes the *shorter* way around (magnitude <= pi) —
+        // that's the one that actually rounds the corner rather than the
+        // long way round the far side of the circle.
+        let angle1 = (t1.y - center.y).atan2(t1.x - center.x);
+        let angle2 = (t2.y - center.y).atan2(t2.x - center.x);
+        let ccw_diff = (angle2 - angle1).rem_euclid(TAU);
+        let cw_diff = (angle1 - angle2).rem_euclid(TAU);
+        let (sweep, direction) = if ccw_diff <= cw_diff {
+            (ccw_diff, 1.0)
+        } else {
+            (cw_diff, -1.0)
+        };
+
+        // Same segmentation as `arc`, reusing the same cubic-fit helper.
+        let num_segments = (sweep / FRAC_PI_2).ceil().max(1.0) as usize;
+        let segment_angle = (sweep / num_segments as f64) * direction;
+
+        let mut theta = angle1;
+        for _ in 0..num_segments {
+            let next = theta + segment_angle;
+            let (c1, c2, end) = arc_segment_to_cubic(center.x, center.y, radius, theta, next);
+            self.canvas.path_elements.push(PathEl::CurveTo(c1, c2, end));
+            theta = next;
+        }
     }
 
     fn begin_path(&mut self) {
@@ -412,17 +533,64 @@ impl crate::Canvas for CanvasWithScene<'_> {
         end_angle: f32,
         counter_clockwise: bool,
     ) {
-        append_elliptic_arc_path(
-            &mut self.canvas.path_elements,
-            x as f64,
-            y as f64,
-            radius_x as f64,
-            radius_y as f64,
-            rotation,
-            start_angle,
-            end_angle,
-            counter_clockwise,
-        );
+        let (cx, cy) = (x as f64, y as f64);
+        let (rx, ry) = (radius_x as f64, radius_y as f64);
+        let rotation = rotation as f64;
+        let (start_angle, end_angle) = (start_angle as f64, end_angle as f64);
+        const TAU: f64 = std::f64::consts::TAU;
+
+        // Affine map from unit-circle space to the final ellipse: scale by
+        // (rx, ry), rotate by `rotation`, then translate to (cx, cy).
+        let (sin_rot, cos_rot) = rotation.sin_cos();
+        let transform = |p: Point| -> Point {
+            let (sx, sy) = (p.x * rx, p.y * ry);
+            Point {
+                x: cx + sx * cos_rot - sy * sin_rot,
+                y: cy + sx * sin_rot + sy * cos_rot,
+            }
+        };
+
+        // Same sweep computation as `arc`.
+        let raw_diff = if counter_clockwise {
+            start_angle - end_angle
+        } else {
+            end_angle - start_angle
+        };
+        let sweep = if raw_diff.abs() >= TAU {
+            TAU
+        } else {
+            raw_diff.rem_euclid(TAU)
+        };
+
+        let start_point = transform(Point { x: start_angle.cos(), y: start_angle.sin() });
+
+        self.canvas.path_elements.push(if self.canvas.path_elements.is_empty() {
+            PathEl::MoveTo(start_point)
+        } else {
+            PathEl::LineTo(start_point)
+        });
+
+        if sweep == 0.0 {
+            return;
+        }
+
+        let direction = if counter_clockwise { -1.0 } else { 1.0 };
+        let max_segment = std::f64::consts::FRAC_PI_2;
+        let num_segments = (sweep / max_segment).ceil().max(1.0) as usize;
+        let segment_angle = (sweep / num_segments as f64) * direction;
+
+        let mut theta = start_angle;
+        for _ in 0..num_segments {
+            let next_theta = theta + segment_angle;
+            // Fit the cubic on the unit circle, then transform every point.
+            let (c1, c2, end) = arc_segment_to_cubic(0.0, 0.0, 1.0, theta, next_theta);
+            self.canvas.path_elements.push(PathEl::CurveTo(
+                transform(c1),
+                transform(c2),
+                transform(end),
+            ));
+            theta = next_theta;
+        }
     }
 
     fn fill(&mut self) {
@@ -592,102 +760,6 @@ impl crate::Canvas for CanvasWithScene<'_> {
     }
 }
 
-fn append_arc_path(
-    path: &mut Vec<PathEl>,
-    cx: f64,
-    cy: f64,
-    radius: f64,
-    start_angle: f32,
-    end_angle: f32,
-    counter_clockwise: bool,
-) {
-    if !radius.is_finite() || radius <= 0.0 {
-        return;
-    }
-
-    let mut start = start_angle.to_radians() as f64;
-    let mut end = end_angle.to_radians() as f64;
-    if start == end {
-        return;
-    }
-
-    if counter_clockwise {
-        if end < start {
-            end += std::f64::consts::PI * 2.0;
-        }
-    } else if end > start {
-        end -= std::f64::consts::PI * 2.0;
-    }
-
-    let span = (end - start).abs();
-    let segments = ((span / std::f64::consts::FRAC_PI_8).ceil() as usize).max(1);
-    let mut points = Vec::with_capacity(segments + 1);
-    for step in 0..=segments {
-        let t = start + (end - start) * (step as f64 / segments as f64);
-        points.push(Point::new(cx + radius * t.cos(), cy + radius * t.sin()));
-    }
-
-    if let Some(first) = points.first().cloned() {
-        path.push(PathEl::MoveTo(first));
-    }
-    for point in points.into_iter().skip(1) {
-        path.push(PathEl::LineTo(point));
-    }
-}
-
-fn append_elliptic_arc_path(
-    path: &mut Vec<PathEl>,
-    cx: f64,
-    cy: f64,
-    radius_x: f64,
-    radius_y: f64,
-    rotation: f32,
-    start_angle: f32,
-    end_angle: f32,
-    counter_clockwise: bool,
-) {
-    if !radius_x.is_finite() || !radius_y.is_finite() || radius_x <= 0.0 || radius_y <= 0.0 {
-        return;
-    }
-
-    let mut start = start_angle.to_radians() as f64;
-    let mut end = end_angle.to_radians() as f64;
-    if start == end {
-        return;
-    }
-
-    if counter_clockwise {
-        if end < start {
-            end += std::f64::consts::PI * 2.0;
-        }
-    } else if end > start {
-        end -= std::f64::consts::PI * 2.0;
-    }
-
-    let span = (end - start).abs();
-    let segments = ((span / std::f64::consts::FRAC_PI_8).ceil() as usize).max(1);
-    let radians = rotation.to_radians() as f64;
-    let sin = radians.sin();
-    let cos = radians.cos();
-
-    let mut points = Vec::with_capacity(segments + 1);
-    for step in 0..=segments {
-        let theta = start + (end - start) * (step as f64 / segments as f64);
-        let x = radius_x * theta.cos();
-        let y = radius_y * theta.sin();
-        let rx = cx + x * cos - y * sin;
-        let ry = cy + x * sin + y * cos;
-        points.push(Point::new(rx, ry));
-    }
-
-    if let Some(first) = points.first().cloned() {
-        path.push(PathEl::MoveTo(first));
-    }
-    for point in points.into_iter().skip(1) {
-        path.push(PathEl::LineTo(point));
-    }
-}
-
 impl From<crate::LineCap> for Cap {
     fn from(value: crate::LineCap) -> Self {
         match value {
@@ -761,6 +833,32 @@ impl From<crate::CompositeOperation> for BlendMode {
         }
         mode
     }
+}
+
+/// Approximates a circular arc segment (must be <= ~pi/2 for good accuracy)
+/// with a single cubic Bézier, using the standard 4/3*tan(alpha/4) control
+/// point distance.
+fn arc_segment_to_cubic(cx: f64, cy: f64, radius: f64, theta1: f64, theta2: f64) -> (Point, Point, Point) {
+    let alpha = theta2 - theta1;
+    let k = (4.0 / 3.0) * (alpha / 4.0).tan();
+
+    let (sin1, cos1) = theta1.sin_cos();
+    let (sin2, cos2) = theta2.sin_cos();
+
+    let p1 = Point { x: cx + radius * cos1, y: cy + radius * sin1 };
+    let p2 = Point { x: cx + radius * cos2, y: cy + radius * sin2 };
+
+    // Tangent direction at each endpoint is (-sin, cos); scale by k*radius.
+    let c1 = Point {
+        x: p1.x - k * radius * sin1,
+        y: p1.y + k * radius * cos1,
+    };
+    let c2 = Point {
+        x: p2.x + k * radius * sin2,
+        y: p2.y - k * radius * cos2,
+    };
+
+    (c1, c2, p2)
 }
 
 /*impl crate::Canvas for CanvasWithScene<'_> {
