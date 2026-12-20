@@ -2,11 +2,19 @@
 mod windows;
 
 mod state;
+use dcanvas::{backend::vello::load_font, text::font};
 use state::State;
 
-use winit::{application::ApplicationHandler, event::{StartCause, WindowEvent}, event_loop::{ActiveEventLoop, ControlFlow, EventLoop}, window::WindowId};
+use winit::{
+    application::ApplicationHandler,
+    event::{StartCause, WindowEvent},
+    event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
+    window::WindowId,
+};
 
 pub fn run() {
+    env_logger::init();
+
     #[cfg(target_os = "windows")]
     {
         if !windows::is_ran_from_console() {
@@ -14,6 +22,19 @@ pub fn run() {
             windows::set_panic_hook();
         }
     }
+
+    load_font(
+        include_bytes!("../../Inter_18pt-Light.ttf"),
+        "Inter",
+        None,
+        Some(font::Weight::Number(300)),
+    );
+    load_font(
+        include_bytes!("../../Inter_18pt-Bold.ttf"),
+        "Inter",
+        None,
+        Some(font::Weight::Bold),
+    );
 
     let event_loop = EventLoop::new().unwrap();
     let mut application = Application::new();
@@ -26,10 +47,11 @@ struct Application {
     state: State,
 }
 
-
 impl Application {
     pub fn new() -> Self {
-        Application { state: State::new() }
+        Application {
+            state: State::new(),
+        }
     }
 }
 
@@ -37,7 +59,6 @@ impl ApplicationHandler for Application {
     fn new_events(&mut self, event_loop: &ActiveEventLoop, _cause: StartCause) {
         if self.state.minimized || self.state.occluded || self.state.closed {
             event_loop.set_control_flow(ControlFlow::Wait);
-            return;
         }
     }
 
@@ -80,7 +101,7 @@ impl ApplicationHandler for Application {
                 }
                 WindowEvent::Occluded(occluded) => {
                     self.state.occluded = occluded;
-                },
+                }
                 WindowEvent::RedrawRequested => {
                     self.state.render();
                 }

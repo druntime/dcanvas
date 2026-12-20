@@ -1,14 +1,23 @@
 use std::{num::NonZeroUsize, sync::Arc};
 
 use dcanvas::backend::vello::Canvas;
-use dcanvas_example_simple::render;
-use vello::{AaConfig, RenderParams, Renderer, RendererOptions, Scene, peniko::color::palette, util::{RenderContext, RenderSurface}};
+use dcanvas_example_observatory::{render, Assets};
+use vello::{
+    peniko::color::palette,
+    util::{RenderContext, RenderSurface},
+    AaConfig, RenderParams, Renderer, RendererOptions, Scene,
+};
 use wgpu::{CurrentSurfaceTexture, PollType};
-use winit::{dpi::PhysicalSize, event_loop::ActiveEventLoop, window::Window};
+use winit::{
+    dpi::{LogicalSize, PhysicalSize},
+    event_loop::ActiveEventLoop,
+    window::Window,
+};
 
 pub struct State {
     context: RenderContext,
     render_state: RenderState,
+    assets: Assets,
     canvas: Canvas,
     scene: Scene,
     size: PhysicalSize<u32>,
@@ -19,7 +28,7 @@ pub struct State {
 
 pub enum RenderState {
     Active {
-        renderer: Renderer,
+        renderer: Box<Renderer>,
         surface: Box<RenderSurface<'static>>,
         window: Arc<Window>,
     },
@@ -33,6 +42,7 @@ impl State {
         State {
             context: RenderContext::new(),
             render_state: RenderState::Suspended { window: None },
+            assets: Assets::load(),
             canvas: Canvas::new(0.0, 0.0),
             scene: Scene::new(),
             size: PhysicalSize {
@@ -57,7 +67,7 @@ impl State {
 
         let scene = &mut self.scene;
         let mut canvas = self.canvas.with_scene(scene);
-        render(&mut canvas).expect("failed to render");
+        render(&mut canvas, &self.assets).expect("failed to render");
 
         let width = surface.config.width;
         let height = surface.config.height;
@@ -67,7 +77,7 @@ impl State {
             .render_to_texture(
                 &device_handle.device,
                 &device_handle.queue,
-                &scene,
+                scene,
                 &surface.target_view,
                 &RenderParams {
                     base_color: palette::css::BLACK, // Background color
@@ -138,16 +148,18 @@ impl State {
         );
         let surface = pollster::block_on(surface_future).expect("Error creating surface");
 
-        let renderer = Renderer::new(
-            &self.context.devices[surface.dev_id].device,
-            RendererOptions {
-                use_cpu: false,
-                antialiasing_support: vello::AaSupport::all(),
-                num_init_threads: NonZeroUsize::new(1),
-                pipeline_cache: None,
-            },
-        )
-        .expect("failed to create renderer");
+        let renderer = Box::new(
+            Renderer::new(
+                &self.context.devices[surface.dev_id].device,
+                RendererOptions {
+                    use_cpu: false,
+                    antialiasing_support: vello::AaSupport::all(),
+                    num_init_threads: NonZeroUsize::new(1),
+                    pipeline_cache: None,
+                },
+            )
+            .expect("failed to create renderer"),
+        );
 
         self.render_state = RenderState::Active {
             renderer,
@@ -189,7 +201,11 @@ impl State {
 fn create_window(event_loop: &ActiveEventLoop) -> Arc<Window> {
     let window = Arc::new(
         event_loop
-            .create_window(Window::default_attributes().with_title("Simple dcanvas example"))
+            .create_window(
+                Window::default_attributes()
+                    .with_inner_size(LogicalSize::new(1200, 760))
+                    .with_title("Simple dcanvas example"),
+            )
             .expect("failed to create window"),
     );
     window.set_min_inner_size(Some(PhysicalSize::new(350, 300)));
