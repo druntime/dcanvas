@@ -18,7 +18,7 @@ pub enum Brush<Gradient, Pattern> {
 
         /// Blue component of the color (0.0 to 1.0).
         blue: f32,
-        
+
         /// Alpha component of the color (0.0 to 1.0).  
         alpha: f32,
     },
@@ -58,10 +58,10 @@ impl<Gradient, Pattern> FromStr for Brush<Gradient, Pattern> {
     fn from_str(css_string: &str) -> Result<Self, Self::Err> {
         csscolorparser::parse(css_string)
             .map(|color| Brush::Color {
-                red: color.r as f32,
-                green: color.g as f32,
-                blue: color.b as f32,
-                alpha: color.a as f32,
+                red: color.r,
+                green: color.g,
+                blue: color.b,
+                alpha: color.a,
             })
             .map_err(|error| Error::Unsupported(Unsupported::CssColor(error)))
     }
@@ -370,7 +370,7 @@ impl Display for LineJoin {
 
 impl FromStr for LineJoin {
     type Err = Error;
-    
+
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
             "round" => Ok(LineJoin::Round),

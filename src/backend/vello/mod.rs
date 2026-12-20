@@ -10,29 +10,43 @@
 //! [Vello]: vello
 //! [`dcanvas::Canvas`]: crate::Canvas
 
+#[cfg(feature = "text")]
+mod text;
+#[cfg(feature = "text")]
+pub use text::{load_font, FontKey, FONTS};
+
+use std::mem;
+
 use vello::{
-    kurbo::{Affine, Cap, Join, PathEl, Point, Rect, RoundedRect, Shape as _, Stroke, Vec2},
+    kurbo::{
+        Affine, BezPath, Cap, Join, PathEl, Point, Rect, RoundedRect, Shape as _, Stroke, Vec2,
+    },
     peniko::{
+        self,
         color::{AlphaColor, Srgb},
-        BlendMode, Brush, ColorStop, Compose, Fill, Gradient, GradientKind, LinearGradientPosition,
-        Mix, RadialGradientPosition,
+        BlendMode, Brush, ColorStop, Compose, Fill, Gradient, GradientKind, ImageBrushRef,
+        ImageData, ImageSampler, LinearGradientPosition, Mix, RadialGradientPosition,
     },
     Scene,
 };
 
 use crate::Radii;
 
-//static FONTS: LazyLock<RwLock<HashMap<String, FontData>>> =
-//    LazyLock::new(|| RwLock::new(HashMap::new()));
-
 #[derive(Debug, Clone)]
 struct State {
     global_alpha: f32,
     global_composite_operation: crate::CompositeOperation,
+    shadow_color: (f32, f32, f32, f32),
+    shadow_blur: f32,
+    shadow_offset: (f32, f32),
     stroke: Stroke,
     stroke_style: crate::Brush<Gradient, Pattern>,
     fill_style: crate::Brush<Gradient, Pattern>,
     transform: Affine,
+    clip: Vec<PathEl>,
+
+    #[cfg(feature = "text")]
+    text: text::State,
 }
 
 impl State {
@@ -40,6 +54,9 @@ impl State {
         State {
             global_alpha: 1.0,
             global_composite_operation: crate::CompositeOperation::default(),
+            shadow_color: (0.0, 0.0, 0.0, 0.0),
+            shadow_blur: 0.0,
+            shadow_offset: (0.0, 0.0),
             stroke: Stroke::new(1.0).with_caps(Cap::Butt),
             stroke_style: crate::Brush::Color {
                 red: 0.0,
@@ -54,6 +71,10 @@ impl State {
                 alpha: 1.0,
             },
             transform: Affine::IDENTITY,
+            clip: vec![],
+
+            #[cfg(feature = "text")]
+            text: text::State::default(),
         }
     }
 }
@@ -78,12 +99,39 @@ impl crate::Gradient for Gradient {
     }
 }
 
+/// A pattern for filling shapes with an image.
 #[derive(Debug, Clone)]
-pub struct Pattern {}
+pub struct Pattern {
+    /// The image data to use for the pattern.
+    pub image_data: ImageData,
+
+    /// The sampler to use for the pattern.
+    pub sampler: ImageSampler,
+
+    /// The transform to apply to the pattern.
+    pub transform: Affine,
+}
+
+impl Pattern {
+    /// Creates a new pattern from the given image data.
+    pub fn new(image_data: ImageData) -> Self {
+        let sampler = ImageSampler {
+            x_extend: peniko::Extend::Repeat,
+            y_extend: peniko::Extend::Repeat,
+            quality: peniko::ImageQuality::High,
+            alpha: 1.0,
+        };
+        Pattern {
+            image_data,
+            sampler,
+            transform: Affine::IDENTITY,
+        }
+    }
+}
 
 impl crate::Pattern for Pattern {
     fn set_transform(&mut self, a: f32, b: f32, c: f32, d: f32, e: f32, f: f32) {
-        todo!()
+        self.transform = Affine::new([a as f64, b as f64, c as f64, d as f64, e as f64, f as f64]);
     }
 }
 
@@ -172,26 +220,38 @@ impl CanvasWithScene<'_> {
     }
 
     fn create_new_layer_if_needed(&mut self) -> bool {
-        let global_alpha_different =
-            1.0 != self.canvas.state.global_alpha;
-        let global_composite_operation_different = crate::CompositeOperation::default()
-            != self.canvas.state.global_composite_operation;
-        let create_new_layer = global_alpha_different || global_composite_operation_different;
+        let global_alpha_different = 1.0 != self.canvas.state.global_alpha;
+        let global_composite_operation_different =
+            crate::CompositeOperation::default() != self.canvas.state.global_composite_operation;
+        let has_clip = !self.canvas.state.clip.is_empty();
+        let create_new_layer =
+            global_alpha_different || global_composite_operation_different || has_clip;
         if create_new_layer {
-            let clip = Rect::new(
-                0.0,
-                0.0,
-                self.canvas.width as f64,
-                self.canvas.height as f64,
-            );
             let blend = BlendMode::from(self.canvas.state.global_composite_operation);
-            self.scene.push_layer(
-                Fill::NonZero,
-                blend,
-                self.canvas.state.global_alpha,
-                Affine::IDENTITY,
-                &clip,
-            );
+            if has_clip {
+                let clip = BezPath::from_vec(self.canvas.state.clip.clone());
+                self.scene.push_layer(
+                    Fill::NonZero,
+                    blend,
+                    self.canvas.state.global_alpha,
+                    self.canvas.state.transform,
+                    &clip,
+                );
+            } else {
+                let clip = Rect::new(
+                    0.0,
+                    0.0,
+                    self.canvas.width as f64,
+                    self.canvas.height as f64,
+                );
+                self.scene.push_layer(
+                    Fill::NonZero,
+                    blend,
+                    self.canvas.state.global_alpha,
+                    Affine::IDENTITY,
+                    &clip,
+                );
+            }
             true
         } else {
             false
@@ -213,12 +273,12 @@ impl crate::Canvas for CanvasWithScene<'_> {
 
     #[cfg(feature = "text")]
     fn set_font(&mut self, font: crate::text::Font) {
-        todo!()
+        self.canvas.state.text.font = font;
     }
 
     #[cfg(feature = "text")]
     fn get_font(&self) -> Result<crate::text::Font, crate::Error> {
-        todo!()
+        Ok(self.canvas.state.text.font.clone())
     }
 
     fn set_global_alpha(&mut self, alpha: f32) {
@@ -290,6 +350,31 @@ impl crate::Canvas for CanvasWithScene<'_> {
         self.canvas.state.stroke.width as f32
     }
 
+    fn set_shadow_blur(&mut self, blur: f32) {
+        self.canvas.state.shadow_blur = blur;
+        log::warn!("shadow blur is not currently supported by the Vello backend");
+    }
+
+    fn get_shadow_blur(&self) -> f32 {
+        self.canvas.state.shadow_blur
+    }
+
+    fn set_shadow_color(&mut self, red: f32, green: f32, blue: f32, alpha: f32) {
+        self.canvas.state.shadow_color = (red, green, blue, alpha);
+    }
+
+    fn get_shadow_color(&self) -> (f32, f32, f32, f32) {
+        self.canvas.state.shadow_color
+    }
+
+    fn set_shadow_offset(&mut self, x: f32, y: f32) {
+        self.canvas.state.shadow_offset = (x, y);
+    }
+
+    fn get_shadow_offset(&self) -> (f32, f32) {
+        self.canvas.state.shadow_offset
+    }
+
     fn set_stroke_style(&mut self, brush: crate::Brush<Self::Gradient, Self::Pattern>) {
         self.canvas.state.stroke_style = brush;
     }
@@ -300,22 +385,22 @@ impl crate::Canvas for CanvasWithScene<'_> {
 
     #[cfg(feature = "text")]
     fn set_text_alignment(&mut self, align: crate::text::Alignment) {
-        todo!()
+        self.canvas.state.text.text_alignment = align;
     }
 
     #[cfg(feature = "text")]
     fn get_text_alignment(&self) -> crate::text::Alignment {
-        todo!()
+        self.canvas.state.text.text_alignment
     }
 
     #[cfg(feature = "text")]
     fn set_text_baseline(&mut self, baseline: crate::text::Baseline) {
-        todo!()
+        self.canvas.state.text.text_baseline = baseline;
     }
 
     #[cfg(feature = "text")]
     fn get_text_baseline(&self) -> crate::text::Baseline {
-        todo!()
+        self.canvas.state.text.text_baseline
     }
 
     fn arc(
@@ -351,11 +436,13 @@ impl crate::Canvas for CanvasWithScene<'_> {
 
         // Canvas connects the current point to the arc's start with a line;
         // if the path is empty, it starts a new subpath instead.
-        self.canvas.path_elements.push(if self.canvas.path_elements.is_empty() {
-            PathEl::MoveTo(start_point)
-        } else {
-            PathEl::LineTo(start_point)
-        });
+        self.canvas
+            .path_elements
+            .push(if self.canvas.path_elements.is_empty() {
+                PathEl::MoveTo(start_point)
+            } else {
+                PathEl::LineTo(start_point)
+            });
 
         if sweep == 0.0 {
             return;
@@ -382,8 +469,14 @@ impl crate::Canvas for CanvasWithScene<'_> {
         const TAU: f64 = std::f64::consts::TAU;
         const FRAC_PI_2: f64 = std::f64::consts::FRAC_PI_2;
 
-        let p1 = Point { x: x1 as f64, y: y1 as f64 };
-        let p2 = Point { x: x2 as f64, y: y2 as f64 };
+        let p1 = Point {
+            x: x1 as f64,
+            y: y1 as f64,
+        };
+        let p2 = Point {
+            x: x2 as f64,
+            y: y2 as f64,
+        };
         let radius = radius as f64;
 
         // Per spec: with no current subpath, arcTo behaves like moveTo(x1, y1).
@@ -425,8 +518,14 @@ impl crate::Canvas for CanvasWithScene<'_> {
         let dist_to_tangent = radius / half_theta.tan();
         let dist_to_center = radius / half_theta.sin();
 
-        let t1 = Point { x: p1.x + u1.0 * dist_to_tangent, y: p1.y + u1.1 * dist_to_tangent };
-        let t2 = Point { x: p1.x + u2.0 * dist_to_tangent, y: p1.y + u2.1 * dist_to_tangent };
+        let t1 = Point {
+            x: p1.x + u1.0 * dist_to_tangent,
+            y: p1.y + u1.1 * dist_to_tangent,
+        };
+        let t2 = Point {
+            x: p1.x + u2.0 * dist_to_tangent,
+            y: p1.y + u2.1 * dist_to_tangent,
+        };
 
         // Center lies along the angle bisector.
         let bisector = (u1.0 + u2.0, u1.1 + u2.1);
@@ -476,6 +575,11 @@ impl crate::Canvas for CanvasWithScene<'_> {
             Point::new(cp2x as f64, cp2y as f64),
             Point::new(x as f64, y as f64),
         ));
+    }
+
+    fn clip(&mut self) {
+        let clip = mem::take(&mut self.canvas.path_elements);
+        self.canvas.state.clip = clip;
     }
 
     fn clear(&mut self) {
@@ -562,13 +666,18 @@ impl crate::Canvas for CanvasWithScene<'_> {
             raw_diff.rem_euclid(TAU)
         };
 
-        let start_point = transform(Point { x: start_angle.cos(), y: start_angle.sin() });
-
-        self.canvas.path_elements.push(if self.canvas.path_elements.is_empty() {
-            PathEl::MoveTo(start_point)
-        } else {
-            PathEl::LineTo(start_point)
+        let start_point = transform(Point {
+            x: start_angle.cos(),
+            y: start_angle.sin(),
         });
+
+        self.canvas
+            .path_elements
+            .push(if self.canvas.path_elements.is_empty() {
+                PathEl::MoveTo(start_point)
+            } else {
+                PathEl::LineTo(start_point)
+            });
 
         if sweep == 0.0 {
             return;
@@ -595,22 +704,29 @@ impl crate::Canvas for CanvasWithScene<'_> {
 
     fn fill(&mut self) {
         let pop_layer = self.create_new_layer_if_needed();
+        if self.canvas.state.shadow_color.3 > 0.0 {
+            let shadow_transform = self.canvas.state.transform.pre_translate(Vec2::new(
+                self.canvas.state.shadow_offset.0 as f64,
+                self.canvas.state.shadow_offset.1 as f64,
+            ));
+            let shadow_brush = Brush::Solid(AlphaColor::<Srgb>::new(
+                self.canvas.state.shadow_color.into(),
+            ));
+            self.scene.fill(
+                Fill::NonZero,
+                shadow_transform,
+                shadow_brush,
+                None,
+                &self.canvas.path_elements.as_slice(),
+            );
+        }
+
+        let (brush, brush_transform) = convert_brush(&self.canvas.state.fill_style);
         self.scene.fill(
             Fill::NonZero,
             self.canvas.state.transform,
-            match &self.canvas.state.fill_style {
-                crate::Brush::Color {
-                    red,
-                    green,
-                    blue,
-                    alpha,
-                } => Brush::Solid(
-                    AlphaColor::<Srgb>::new((*red, *green, *blue, *alpha).into()).into(),
-                ),
-                crate::Brush::Gradient(gradient) => Brush::Gradient(gradient),
-                crate::Brush::Pattern(pattern) => todo!(),
-            },
-            None,
+            brush,
+            brush_transform,
             &self.canvas.path_elements.as_slice(),
         );
         if pop_layer {
@@ -620,7 +736,41 @@ impl crate::Canvas for CanvasWithScene<'_> {
 
     #[cfg(feature = "text")]
     fn fill_text(&mut self, text: &str, x: f32, y: f32) {
-        todo!()
+        let pop_layer = self.create_new_layer_if_needed();
+        if self.canvas.state.shadow_color.3 > 0.0 {
+            let shadow_transform = self.canvas.state.transform.pre_translate(Vec2::new(
+                self.canvas.state.shadow_offset.0 as f64,
+                self.canvas.state.shadow_offset.1 as f64,
+            ));
+            let shadow_brush = Brush::Solid(AlphaColor::<Srgb>::new(
+                self.canvas.state.shadow_color.into(),
+            ));
+            text::fill_text(
+                &self.canvas.state.text,
+                self.scene,
+                shadow_brush,
+                shadow_transform,
+                None,
+                text,
+                x,
+                y,
+            );
+        }
+
+        let (brush, brush_transform) = convert_brush(&self.canvas.state.fill_style);
+        text::fill_text(
+            &self.canvas.state.text,
+            self.scene,
+            brush,
+            self.canvas.state.transform,
+            brush_transform,
+            text,
+            x,
+            y,
+        );
+        if pop_layer {
+            self.scene.pop_layer();
+        }
     }
 
     fn get_transform(&self) -> (f32, f32, f32, f32, f32, f32) {
@@ -636,7 +786,7 @@ impl crate::Canvas for CanvasWithScene<'_> {
 
     #[cfg(feature = "text")]
     fn measure_text(&mut self, text: &str) -> crate::text::Metrics {
-        todo!()
+        text::measure_text(&self.canvas.state.text, text)
     }
 
     fn move_to(&mut self, x: f32, y: f32) {
@@ -705,22 +855,29 @@ impl crate::Canvas for CanvasWithScene<'_> {
 
     fn stroke(&mut self) {
         let pop_layer = self.create_new_layer_if_needed();
+        if self.canvas.state.shadow_color.3 > 0.0 {
+            let shadow_transform = self.canvas.state.transform.pre_translate(Vec2::new(
+                self.canvas.state.shadow_offset.0 as f64,
+                self.canvas.state.shadow_offset.1 as f64,
+            ));
+            let shadow_brush = Brush::Solid(AlphaColor::<Srgb>::new(
+                self.canvas.state.shadow_color.into(),
+            ));
+            self.scene.stroke(
+                &self.canvas.state.stroke,
+                shadow_transform,
+                shadow_brush,
+                None,
+                &self.canvas.path_elements.as_slice(),
+            );
+        }
+
+        let (brush, brush_transform) = convert_brush(&self.canvas.state.stroke_style);
         self.scene.stroke(
             &self.canvas.state.stroke,
             self.canvas.state.transform,
-            match &self.canvas.state.stroke_style {
-                crate::Brush::Color {
-                    red,
-                    green,
-                    blue,
-                    alpha,
-                } => Brush::Solid(
-                    AlphaColor::<Srgb>::new((*red, *green, *blue, *alpha).into()).into(),
-                ),
-                crate::Brush::Gradient(gradient) => Brush::Gradient(gradient),
-                crate::Brush::Pattern(pattern) => todo!(),
-            },
-            None,
+            brush,
+            brush_transform,
             &self.canvas.path_elements.as_slice(),
         );
         if pop_layer {
@@ -730,7 +887,43 @@ impl crate::Canvas for CanvasWithScene<'_> {
 
     #[cfg(feature = "text")]
     fn stroke_text(&mut self, text: &str, x: f32, y: f32) {
-        todo!()
+        let pop_layer = self.create_new_layer_if_needed();
+        if self.canvas.state.shadow_color.3 > 0.0 {
+            let shadow_transform = self.canvas.state.transform.pre_translate(Vec2::new(
+                self.canvas.state.shadow_offset.0 as f64,
+                self.canvas.state.shadow_offset.1 as f64,
+            ));
+            let shadow_brush = Brush::Solid(AlphaColor::<Srgb>::new(
+                self.canvas.state.shadow_color.into(),
+            ));
+            text::stroke_text(
+                &self.canvas.state.text,
+                self.scene,
+                shadow_brush,
+                &self.canvas.state.stroke,
+                shadow_transform,
+                None,
+                text,
+                x,
+                y,
+            );
+        }
+
+        let (brush, brush_transform) = convert_brush(&self.canvas.state.stroke_style);
+        text::stroke_text(
+            &self.canvas.state.text,
+            self.scene,
+            brush,
+            &self.canvas.state.stroke,
+            self.canvas.state.transform,
+            brush_transform,
+            text,
+            x,
+            y,
+        );
+        if pop_layer {
+            self.scene.pop_layer();
+        }
     }
 
     fn set_transform(&mut self, a: f32, b: f32, c: f32, d: f32, e: f32, f: f32) {
@@ -739,8 +932,8 @@ impl crate::Canvas for CanvasWithScene<'_> {
     }
 
     fn transform(&mut self, a: f32, b: f32, c: f32, d: f32, e: f32, f: f32) {
-        self.canvas.state.transform = self.canvas.state.transform
-            * Affine::new([a as f64, b as f64, c as f64, d as f64, e as f64, f as f64]);
+        self.canvas.state.transform *=
+            Affine::new([a as f64, b as f64, c as f64, d as f64, e as f64, f as f64]);
     }
 
     fn translate(&mut self, x: f32, y: f32) {
@@ -757,6 +950,32 @@ impl crate::Canvas for CanvasWithScene<'_> {
 
     fn height(&self) -> f32 {
         self.canvas.height
+    }
+}
+
+fn convert_brush<'a>(
+    brush: &'a crate::Brush<Gradient, Pattern>,
+) -> (Brush<ImageBrushRef<'a>, &'a Gradient>, Option<Affine>) {
+    match brush {
+        crate::Brush::Color {
+            red,
+            green,
+            blue,
+            alpha,
+        } => (
+            Brush::Solid(AlphaColor::<Srgb>::new(
+                (*red, *green, *blue, *alpha).into(),
+            )),
+            None,
+        ),
+        crate::Brush::Gradient(gradient) => (Brush::Gradient(gradient), None),
+        crate::Brush::Pattern(pattern) => (
+            Brush::Image(ImageBrushRef {
+                image: &pattern.image_data,
+                sampler: pattern.sampler,
+            }),
+            Some(pattern.transform),
+        ),
     }
 }
 
@@ -838,15 +1057,27 @@ impl From<crate::CompositeOperation> for BlendMode {
 /// Approximates a circular arc segment (must be <= ~pi/2 for good accuracy)
 /// with a single cubic Bézier, using the standard 4/3*tan(alpha/4) control
 /// point distance.
-fn arc_segment_to_cubic(cx: f64, cy: f64, radius: f64, theta1: f64, theta2: f64) -> (Point, Point, Point) {
+fn arc_segment_to_cubic(
+    cx: f64,
+    cy: f64,
+    radius: f64,
+    theta1: f64,
+    theta2: f64,
+) -> (Point, Point, Point) {
     let alpha = theta2 - theta1;
     let k = (4.0 / 3.0) * (alpha / 4.0).tan();
 
     let (sin1, cos1) = theta1.sin_cos();
     let (sin2, cos2) = theta2.sin_cos();
 
-    let p1 = Point { x: cx + radius * cos1, y: cy + radius * sin1 };
-    let p2 = Point { x: cx + radius * cos2, y: cy + radius * sin2 };
+    let p1 = Point {
+        x: cx + radius * cos1,
+        y: cy + radius * sin1,
+    };
+    let p2 = Point {
+        x: cx + radius * cos2,
+        y: cy + radius * sin2,
+    };
 
     // Tangent direction at each endpoint is (-sin, cos); scale by k*radius.
     let c1 = Point {
@@ -860,108 +1091,3 @@ fn arc_segment_to_cubic(cx: f64, cy: f64, radius: f64, theta1: f64, theta2: f64)
 
     (c1, c2, p2)
 }
-
-/*impl crate::Canvas for CanvasWithScene<'_> {
-    fn font(&mut self, font_family: &str, font_size: f32) {
-        self.canvas.font_family.clear();
-        self.canvas.font_family.push_str(font_family);
-        self.canvas.font_size = font_size;
-    }
-
-    fn fill_text(&mut self, text: &str, x: f32, y: f32) {
-        let fonts = FONTS.read().unwrap();
-        let font = fonts
-            .get(&self.canvas.font_family)
-            .unwrap_or_else(|| panic!("font '{}' is not available", self.canvas.font_family));
-
-        let font_ref = to_font_ref(font).unwrap();
-        let axes = font_ref.axes();
-        let var_loc = axes.location::<&[(&str, f32)]>(&[]);
-        let charmap = font_ref.charmap();
-        let font_size = skrifa::instance::Size::new(self.canvas.font_size);
-        let glyph_metrics = font_ref.glyph_metrics(font_size, &var_loc);
-
-        let mut x = match self.canvas.text_align {
-            TextAlignment::Left => x,
-            TextAlignment::Center | TextAlignment::Right => {
-                let total_width: f32 = text
-                    .chars()
-                    .map(|ch| {
-                        glyph_metrics
-                            .advance_width(charmap.map(ch).unwrap_or_default())
-                            .unwrap_or_default()
-                    })
-                    .sum();
-                if matches!(self.canvas.text_align, TextAlignment::Center) {
-                    x - total_width * 0.5
-                } else {
-                    x - total_width
-                }
-            }
-        };
-        self.scene
-            .draw_glyphs(font)
-            .font_size(self.canvas.font_size)
-            .brush(self.canvas.fill_color)
-            .transform(self.canvas.transform)
-            .normalized_coords(bytemuck::cast_slice(var_loc.coords()))
-            .hint(false)
-            .draw(
-                Fill::NonZero,
-                text.chars().filter_map(|ch| {
-                    let gid = charmap.map(ch).unwrap_or_default();
-                    let advance = glyph_metrics.advance_width(gid).unwrap_or_default();
-                    let glyph = Some(Glyph {
-                        id: gid.to_u32(),
-                        x,
-                        y,
-                    });
-                    x += advance;
-                    glyph
-                }),
-            );
-    }
-
-    fn text_width(&mut self, text: &str) -> f32 {
-        let fonts = FONTS.read().unwrap();
-        let font = fonts
-            .get(&self.canvas.font_family)
-            .unwrap_or_else(|| panic!("font '{}' is not available", self.canvas.font_family));
-
-        let font_ref = to_font_ref(font).unwrap();
-        let axes = font_ref.axes();
-        let var_loc = axes.location::<&[(&str, f32)]>(&[]);
-        let charmap = font_ref.charmap();
-        let font_size = skrifa::instance::Size::new(self.canvas.font_size);
-        let glyph_metrics = font_ref.glyph_metrics(font_size, &var_loc);
-        text.chars()
-            .map(|ch| {
-                glyph_metrics
-                    .advance_width(charmap.map(ch).unwrap_or_default())
-                    .unwrap_or_default()
-            })
-            .sum()
-    }
-}*/
-
-/*
-/// Loads font data for use with the Vello backend text renderer.
-///
-/// The font is stored in a shared internal registry and referenced by the
-/// `font_family` name supplied to [`Canvas::font`].
-///
-/// [`Canvas::font`]: crate::Canvas::font
-pub fn load_font(font_family: &str, data: &[u8]) {
-    let font_data = Arc::new(data.to_vec());
-    let font = FontData::new(Blob::new(font_data), 0);
-    FONTS.write().unwrap().insert(font_family.to_string(), font);
-}
-
-fn to_font_ref(font: &FontData) -> Option<FontRef<'_>> {
-    let file_ref = FileRef::new(font.data.as_ref()).ok()?;
-    match file_ref {
-        FileRef::Font(font) => Some(font),
-        FileRef::Collection(collection) => collection.get(font.index).ok(),
-    }
-}
-*/

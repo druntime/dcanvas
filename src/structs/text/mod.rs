@@ -55,7 +55,7 @@ impl FromStr for Alignment {
 }
 
 /// Represents the text baseline options for canvas text rendering.
-/// 
+///
 /// See [CanvasRenderingContext2D.textBaseline](https://developer.mozilla.org/docs/Web/API/CanvasRenderingContext2D/textBaseline).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Baseline {
@@ -110,7 +110,7 @@ impl FromStr for Baseline {
 }
 
 /// Represents the metrics of a text string, including its width and bounding box information.
-/// 
+///
 /// See [TextMetrics](https://developer.mozilla.org/docs/Web/API/TextMetrics) for more details.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Metrics {
@@ -118,34 +118,34 @@ pub struct Metrics {
     /// It takes into account the current font of the context.
     pub width: f32,
 
-    /// Distance parallel to the baseline from the alignment point to 
-    /// the left side of the bounding rectangle of the given text, 
-    /// in pixels; positive numbers indicating a distance going 
+    /// Distance parallel to the baseline from the alignment point to
+    /// the left side of the bounding rectangle of the given text,
+    /// in pixels; positive numbers indicating a distance going
     /// left from the given alignment point.
     pub actual_bounding_box_left: f32,
 
-    /// Distance from the alignment point to 
-    /// the right side of the bounding rectangle of the given text, 
+    /// Distance from the alignment point to
+    /// the right side of the bounding rectangle of the given text,
     /// in pixels. The distance is measured parallel to the baseline.
     pub actual_bounding_box_right: f32,
 
-    /// Distance from the horizontal line indicated by 
-    /// the text baseline attribute to the top of the highest bounding 
+    /// Distance from the horizontal line indicated by
+    /// the text baseline attribute to the top of the highest bounding
     /// rectangle of all the fonts used to render the text, in pixels.
     pub font_bounding_box_ascent: f32,
 
-    /// Distance from the horizontal line indicated by 
-    /// the text baseline attribute to the bottom of the bounding 
+    /// Distance from the horizontal line indicated by
+    /// the text baseline attribute to the bottom of the bounding
     /// rectangle of all the fonts used to render the text, in pixels.
     pub font_bounding_box_descent: f32,
 
     /// Distance from the horizontal line indicated by
-    /// the text baseline attribute to the top of the bounding 
+    /// the text baseline attribute to the top of the bounding
     /// rectangle used to render the text, in pixels.
     pub actual_bounding_box_ascent: f32,
 
-    /// Distance from the horizontal line indicated by 
-    /// the text baseline attribute to the bottom of the bounding 
+    /// Distance from the horizontal line indicated by
+    /// the text baseline attribute to the bottom of the bounding
     /// rectangle used to render the text, in pixels.
     pub actual_bounding_box_descent: f32,
 }

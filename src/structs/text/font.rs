@@ -5,7 +5,7 @@ use std::{fmt::Display, str::FromStr};
 use crate::{Error, Unsupported};
 
 /// Represents a font used for text rendering.
-/// 
+///
 /// See [font CSS property](https://developer.mozilla.org/docs/Web/CSS/font).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Font {
@@ -105,9 +105,9 @@ impl FromStr for Font {
 }
 
 /// Represents the font style (normal, italic, oblique).
-/// 
+///
 /// See [font-style CSS property](https://developer.mozilla.org/docs/Web/CSS/font-style).
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Style {
     /// The font style is normal.
     #[default]
@@ -146,9 +146,9 @@ impl FromStr for Style {
 }
 
 /// Represents the font weight (normal, bold, bolder, lighter, or a numeric value).
-/// 
+///
 /// See [font-weight CSS property](https://developer.mozilla.org/docs/Web/CSS/font-weight).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Weight {
     /// The font weight is normal.
     #[default]
@@ -156,12 +156,6 @@ pub enum Weight {
 
     /// The font weight is bold.
     Bold,
-
-    /// The font weight is bolder than the parent element.
-    Bolder,
-
-    /// The font weight is lighter than the parent element.
-    Lighter,
 
     /// The font weight is a numeric value (100, 200, ..., 900).
     Number(u16),
@@ -172,8 +166,6 @@ impl Display for Weight {
         match self {
             Weight::Normal => write!(f, "normal"),
             Weight::Bold => write!(f, "bold"),
-            Weight::Bolder => write!(f, "bolder"),
-            Weight::Lighter => write!(f, "lighter"),
             Weight::Number(n) => write!(f, "{n}"),
         }
     }
@@ -186,8 +178,6 @@ impl FromStr for Weight {
         match s {
             "normal" => Ok(Weight::Normal),
             "bold" => Ok(Weight::Bold),
-            "bolder" => Ok(Weight::Bolder),
-            "lighter" => Ok(Weight::Lighter),
             _ => {
                 if let Ok(num) = s.parse::<u16>() {
                     Ok(Weight::Number(num))

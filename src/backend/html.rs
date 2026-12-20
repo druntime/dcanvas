@@ -14,7 +14,7 @@ use web_sys::{
 };
 
 #[cfg(feature = "text")]
-use crate::text;
+use crate::text::{self, font};
 use crate::{
     Brush, Canvas, CompositeOperation, Error, Gradient, LineCap, LineJoin, Pattern, Radii,
 };
@@ -147,6 +147,36 @@ impl Canvas for CanvasRenderingContext2d {
         CanvasRenderingContext2d::line_width(&self) as f32
     }
 
+    fn set_shadow_blur(&mut self, blur: f32) {
+        CanvasRenderingContext2d::set_shadow_blur(&self, blur as f64);
+    }
+
+    fn get_shadow_blur(&self) -> f32 {
+        CanvasRenderingContext2d::shadow_blur(&self) as f32
+    }
+
+    fn set_shadow_color(&mut self, red: f32, green: f32, blue: f32, alpha: f32) {
+        let color_string = html_color_string(red, green, blue, alpha);
+        CanvasRenderingContext2d::set_shadow_color(&self, &color_string);
+    }
+
+    fn get_shadow_color(&self) -> (f32, f32, f32, f32) {
+        let color_str = CanvasRenderingContext2d::shadow_color(&self);
+        parse_style_color(&color_str)
+    }
+
+    fn set_shadow_offset(&mut self, x: f32, y: f32) {
+        CanvasRenderingContext2d::set_shadow_offset_x(&self, x as f64);
+        CanvasRenderingContext2d::set_shadow_offset_y(&self, y as f64);
+    }
+
+    fn get_shadow_offset(&self) -> (f32, f32) {
+        (
+            CanvasRenderingContext2d::shadow_offset_x(&self) as f32,
+            CanvasRenderingContext2d::shadow_offset_y(&self) as f32,
+        )
+    }
+
     fn set_stroke_style(&mut self, brush: Brush<Self::Gradient, Self::Pattern>) {
         match brush {
             Brush::Color {
@@ -241,6 +271,10 @@ impl Canvas for CanvasRenderingContext2d {
             x as f64,
             y as f64,
         );
+    }
+
+    fn clip(&mut self) {
+        CanvasRenderingContext2d::clip(&self);
     }
 
     fn clear(&mut self) {
@@ -438,9 +472,20 @@ impl Canvas for CanvasRenderingContext2d {
 /// allowing subsequent calls to [`Canvas::font`] and [`Canvas::fill_text`] to use the
 /// loaded font.
 #[cfg(feature = "text")]
-pub async fn load_font(font_family: &str, data: &[u8]) -> Result<(), JsValue> {
+pub async fn load_font(
+    data: &[u8],
+    font_family: &str,
+    style: Option<font::Style>,
+    weight: Option<font::Weight>,
+) -> Result<(), JsValue> {
     let font_face = FontFace::new_with_u8_array(font_family, data)?;
     JsFuture::from(font_face.load()?).await?;
+    if let Some(style) = style {
+        font_face.set_style(&style.to_string());
+    }
+    if let Some(weight) = weight {
+        font_face.set_weight(&weight.to_string());
+    }
     document().fonts().add(&font_face)?;
     Ok(())
 }
@@ -454,19 +499,7 @@ fn html_color_string(r: f32, g: f32, b: f32, a: f32) -> String {
 
 fn parse_style_value(style: JsValue) -> Brush<CanvasGradient, CanvasPattern> {
     if let Some(color_str) = style.as_string() {
-        csscolorparser::parse(&color_str)
-            .map(|color| Brush::Color {
-                red: color.r as f32,
-                green: color.g as f32,
-                blue: color.b as f32,
-                alpha: color.a as f32,
-            })
-            .unwrap_or(Brush::Color {
-                red: 0.0,
-                green: 0.0,
-                blue: 0.0,
-                alpha: 1.0,
-            })
+        parse_style_color(&color_str).into()
     } else if let Some(gradient) = style.dyn_ref::<CanvasGradient>() {
         Brush::Gradient(gradient.clone())
     } else if let Some(pattern) = style.dyn_ref::<CanvasPattern>() {
@@ -479,4 +512,17 @@ fn parse_style_value(style: JsValue) -> Brush<CanvasGradient, CanvasPattern> {
             alpha: 1.0,
         }
     }
+}
+
+fn parse_style_color(color_str: &str) -> (f32, f32, f32, f32) {
+    csscolorparser::parse(&color_str)
+        .map(|color| {
+            (
+                color.r as f32,
+                color.g as f32,
+                color.b as f32,
+                color.a as f32,
+            )
+        })
+        .unwrap_or((0.0, 0.0, 0.0, 1.0))
 }

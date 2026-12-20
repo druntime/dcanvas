@@ -3,9 +3,9 @@
 
 //! dcanvas provides a unified canvas rendering interface for multiple backends.
 //!
-//! The crate is intentionally modeled after the 
-//! [HTML Canvas 2D API](https://developer.mozilla.org/docs/Web/API/Canvas_API). 
-//! This allows consumers to write drawing logic generically 
+//! The crate is intentionally modeled after the
+//! [HTML Canvas 2D API](https://developer.mozilla.org/docs/Web/API/Canvas_API).
+//! This allows consumers to write drawing logic generically
 //! against [`Canvas`] trait which is implemented by multiple backends.
 
 pub mod backend;
