@@ -3,6 +3,9 @@ name = "dcanvas"
 version = "0.1.1"
 edition = "2021"
 description = "A unified canvas interface for multiple rendering backends, with HTML canvas as the base interface."
+license = "MIT"
+repository = "https://github.com/druntime/dcanvas"
+documentation = "https://docs.rs/dcanvas/"
 readme = "README.md"
 
 [package.metadata.docs.rs]
