@@ -20,17 +20,24 @@ dcanvas = "*"
 Use the shared `Canvas` trait in application code:
 
 ```rust
-use dcanvas::{Canvas, TextAlignment};
+use dcanvas::{
+    text::{Alignment, Font},
+    Canvas,
+};
 
 fn draw<C: Canvas>(canvas: &mut C) {
     canvas.clear();
-    canvas.fill_color(0.1, 0.6, 0.8, 1.0);
+    canvas.set_fill_style((0.1, 0.6, 0.8, 1.0).into());
     canvas.begin_path();
     canvas.rectangle(10.0, 10.0, 200.0, 100.0);
     canvas.fill();
 
-    canvas.font("Arial", 24.0);
-    canvas.text_align(TextAlignment::Center);
+    canvas.set_font(Font {
+        family: "Arial".to_string(),
+        size: 24.0,
+        ..Default::default()
+    });
+    canvas.set_text_alignment(Alignment::Center);
     canvas.fill_text("Hello dcanvas", 110.0, 60.0);
 }
 ```
