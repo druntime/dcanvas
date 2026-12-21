@@ -1,5 +1,13 @@
 # dcanvas
 
+[![Test Status](https://github.com/druntime/dcanvas/actions/workflows/rust.yml/badge.svg)](https://github.com/druntime/dcanvas/actions)
+[![Crate](https://img.shields.io/crates/v/dcanvas.svg)](https://crates.io/crates/canvas)
+[![API](https://docs.rs/dcanvas/badge.svg)](https://docs.rs/dcanvas)
+
+https://crates.io/crates/dcanvas
+
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/O5O31JYZ4)
+
 `dcanvas` is a small Rust crate that defines a unified canvas interface for multiple rendering backends.
 The API is intentionally modeled after the [HTML Canvas 2D API](https://developer.mozilla.org/docs/Web/API/Canvas_API).
 
