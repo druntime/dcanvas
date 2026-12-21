@@ -124,7 +124,7 @@ impl State {
         device_handle.queue.submit([encoder.finish()]);
 
         // queue the texture to be presented on the surface
-        surface_texture.present();
+        device_handle.queue.present(surface_texture);
 
         device_handle
             .device
